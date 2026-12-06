@@ -1,0 +1,198 @@
+/* AdvancedComboBox — theme tokens. Override any --acb-* on :root or on a
+   class passed via the `className` option (it is applied to the popup too). */
+:where(:root) {
+  --acb-font: inherit;
+  --acb-bg: #ffffff;
+  --acb-fg: #1f2937;
+  --acb-muted: #6b7280;
+  --acb-border: #d1d5db;
+  --acb-border-focus: #2563eb;
+  --acb-ring: rgba(37, 99, 235, 0.22);
+  --acb-hover: #f1f5f9;
+  --acb-active: #e0e7ff;
+  --acb-selected-fg: #1d4ed8;
+  --acb-mark: #fde68a;
+  --acb-error: #b91c1c;
+  --acb-disabled-bg: #f3f4f6;
+  --acb-radius: 8px;
+  --acb-height: 38px;
+  --acb-max-height: 280px;
+  --acb-shadow: 0 10px 30px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.08);
+  --acb-z: 10000;
+}
+@media (prefers-color-scheme: dark) {
+  :where(:root) {
+    --acb-bg: #1e2430;
+    --acb-fg: #e5e7eb;
+    --acb-muted: #9ca3af;
+    --acb-border: #3b4252;
+    --acb-border-focus: #60a5fa;
+    --acb-ring: rgba(96, 165, 250, 0.25);
+    --acb-hover: #283041;
+    --acb-active: #2f3b55;
+    --acb-selected-fg: #93c5fd;
+    --acb-mark: #854d0e;
+    --acb-error: #f87171;
+    --acb-disabled-bg: #262b36;
+    --acb-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+}
+
+.acb, .acb-popup { font-family: var(--acb-font); box-sizing: border-box; }
+.acb *, .acb-popup * { box-sizing: border-box; }
+.acb [hidden], .acb-popup[hidden], .acb-popup [hidden] { display: none !important; }
+
+/* ── control ─────────────────────────────────────────── */
+.acb { position: relative; width: 100%; }
+.acb-control {
+  display: flex; align-items: center;
+  height: var(--acb-height);
+  background: var(--acb-bg); color: var(--acb-fg);
+  border: 1px solid var(--acb-border); border-radius: var(--acb-radius);
+  transition: border-color .15s, box-shadow .15s;
+}
+.acb-control:focus-within, .acb--open .acb-control {
+  border-color: var(--acb-border-focus);
+  box-shadow: 0 0 0 3px var(--acb-ring);
+}
+.acb-input {
+  flex: 1; min-width: 0; height: 100%;
+  border: 0; outline: 0; background: transparent; color: inherit;
+  font: inherit; font-size: 14px; padding: 0 10px;
+}
+.acb-input::placeholder { color: var(--acb-muted); }
+.acb-clear, .acb-toggle {
+  flex: none; display: grid; place-items: center;
+  width: 30px; height: 100%; padding: 0;
+  border: 0; background: transparent; color: var(--acb-muted); cursor: pointer;
+}
+.acb-clear { font-size: 18px; line-height: 1; visibility: hidden; }
+.acb--has-value .acb-clear { visibility: visible; }
+.acb-clear:hover, .acb-toggle:hover { color: var(--acb-fg); }
+.acb-toggle svg { transition: transform .15s; }
+.acb--open .acb-toggle svg { transform: rotate(180deg); }
+
+.acb--disabled .acb-control { background: var(--acb-disabled-bg); opacity: .7; }
+.acb--disabled .acb-input, .acb--disabled button { cursor: not-allowed; }
+.acb--disabled .acb-clear { visibility: hidden; }
+
+/* ── popup ───────────────────────────────────────────── */
+.acb-popup {
+  position: fixed; z-index: var(--acb-z);
+  background: var(--acb-bg); color: var(--acb-fg);
+  border: 1px solid var(--acb-border); border-radius: var(--acb-radius);
+  box-shadow: var(--acb-shadow);
+  overflow: hidden; font-size: 14px;
+  animation: acb-in .12s ease-out;
+}
+.acb-popup--above { animation-name: acb-in-above; }
+@keyframes acb-in { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes acb-in-above { from { opacity: 0; transform: translateY(4px); } }
+
+.acb-list {
+  list-style: none; margin: 0; padding: 4px;
+  max-height: var(--acb-max-height); overflow-y: auto; overscroll-behavior: contain;
+  transition: opacity .15s;
+}
+.acb-list:empty { display: none; }
+.acb-option {
+  padding: 7px 10px; border-radius: calc(var(--acb-radius) - 3px);
+  cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.acb-option--active { background: var(--acb-active); }
+.acb-option--selected { color: var(--acb-selected-fg); font-weight: 600; }
+.acb-option mark { background: var(--acb-mark); color: inherit; border-radius: 2px; padding: 0 1px; }
+
+.acb-status { padding: 12px; color: var(--acb-muted); text-align: center; }
+.acb-status--error { color: var(--acb-error); }
+
+.acb-footer {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px; border-top: 1px solid var(--acb-border);
+  color: var(--acb-muted); font-size: 12px;
+}
+.acb-footer button {
+  width: 26px; height: 24px; padding: 0;
+  border: 1px solid var(--acb-border); border-radius: 6px;
+  background: transparent; color: var(--acb-fg); cursor: pointer; font-size: 16px; line-height: 1;
+}
+.acb-footer button:hover:not(:disabled) { background: var(--acb-hover); }
+.acb-footer button:disabled { opacity: .35; cursor: default; }
+.acb-count { margin-left: auto; }
+
+/* ── filters inside the dropdown ─────────────────────── */
+.acb-filterbar {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px;
+  padding: 8px; border-bottom: 1px solid var(--acb-border);
+  background: var(--acb-hover);
+}
+.acb-filter { display: flex; flex-direction: column; gap: 2px; min-width: 110px; flex: 1; }
+.acb-filter span { font-size: 11px; font-weight: 600; color: var(--acb-muted); text-transform: uppercase; letter-spacing: .03em; }
+.acb-filter select {
+  font: inherit; font-size: 13px; height: 28px; padding: 0 6px;
+  color: var(--acb-fg); background: var(--acb-bg);
+  border: 1px solid var(--acb-border); border-radius: 6px; cursor: pointer;
+}
+.acb-filter select:focus { outline: 2px solid var(--acb-ring); border-color: var(--acb-border-focus); }
+.acb-filter select.acb-filter--active { border-color: var(--acb-border-focus); color: var(--acb-selected-fg); font-weight: 600; }
+.acb-filter-reset {
+  height: 28px; padding: 0 10px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--acb-selected-fg); font: inherit; font-size: 12px; cursor: pointer;
+}
+.acb-filter-reset:hover { text-decoration: underline; }
+/* active filters as tags inside the box */
+.acb-tags {
+  flex: 0 1 auto; display: flex; gap: 4px; min-width: 0; max-width: 65%;
+  padding-left: 6px; overflow: hidden; cursor: pointer;
+}
+.acb-tag {
+  flex: 0 1 auto; display: inline-flex; align-items: center; min-width: 0;
+  height: 24px; padding: 0 2px 0 8px; border-radius: 999px;
+  background: var(--acb-active); color: var(--acb-selected-fg);
+  font-size: 12px; white-space: nowrap;
+}
+.acb-tag-text { overflow: hidden; text-overflow: ellipsis; }
+.acb-tag-text b { font-weight: 600; opacity: .75; }
+.acb-tag-x {
+  flex: none; display: grid; place-items: center;
+  width: 20px; height: 20px; margin-left: 2px; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: inherit;
+  font-size: 15px; line-height: 1; cursor: pointer;
+}
+.acb-tag-x:hover { background: var(--acb-bg); }
+.acb--disabled .acb-tag-x { display: none; }
+.acb--filtered .acb-input { padding-left: 6px; min-width: 60px; }
+
+/* tags inside the dropdown, under the filter selects */
+.acb-tagbar {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 8px; border-bottom: 1px solid var(--acb-border);
+  background: var(--acb-hover);
+}
+.acb-filterbar:has(+ .acb-tagbar:not([hidden])) { border-bottom: 0; padding-bottom: 4px; }
+.acb-filterbar + .acb-tagbar { padding-top: 4px; }
+.acb-tagbar .acb-tag { background: var(--acb-bg); border: 1px solid var(--acb-border-focus); max-width: 100%; }
+.acb-tagbar .acb-tag-x:hover { background: var(--acb-active); }
+.acb-badge { cursor: pointer; }
+
+.acb-badge {
+  flex: none; margin-right: 2px; padding: 1px 7px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+  background: var(--acb-active); color: var(--acb-selected-fg);
+}
+
+/* loading: dim the old page and show a thin bar, so the list never "jumps" */
+.acb-spinner {
+  position: absolute; left: 0; top: 0; height: 2px; width: 100%;
+  background: linear-gradient(90deg, transparent, var(--acb-border-focus), transparent);
+  background-size: 50% 100%; background-repeat: no-repeat;
+  opacity: 0; transition: opacity .15s;
+}
+.acb-popup--loading .acb-spinner { opacity: 1; animation: acb-bar 0.9s linear infinite; }
+.acb-popup--loading .acb-list { opacity: .5; }
+@keyframes acb-bar { from { background-position: -100% 0; } to { background-position: 200% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .acb-popup, .acb-toggle svg { animation: none; transition: none; }
+  .acb-popup--loading .acb-spinner { animation: none; background: var(--acb-border-focus); opacity: .6; }
+}

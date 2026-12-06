@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vendored third-party code and generated files.
+    "components/combobox/vendor/**",
+    "lib/generated/**",
   ]),
 ]);
 

@@ -1,0 +1,1064 @@
+// ⚠ GENERATED from prisma/schema.prisma by scripts/sync-postgres-schema.mjs — do not edit.
+// ─────────────────────────────────────────────────────────────────────────────
+// Contract & Project Management SaaS — Prisma schema
+//
+// SOURCE OF TRUTH. Edit this file only.
+// `npm run db:schema:pg` copies it to prisma/postgres/schema.prisma with the
+// provider switched to "postgresql" (Prisma needs a literal provider per file).
+//
+//   Development : SQLite      (DB_PROVIDER=sqlite,     prisma/schema.prisma)
+//   Production  : PostgreSQL  (DB_PROVIDER=postgresql, prisma/postgres/schema.prisma)
+//
+// Tenant rule: every tenant-owned business record carries `companyId`.
+// Tenant scope is enforced on the server (lib/tenant, lib/odata), never only in UI.
+// ─────────────────────────────────────────────────────────────────────────────
+
+generator client {
+  provider = "prisma-client"
+  output   = "../../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ═════════════════════════════ Enums ═════════════════════════════
+
+enum CompanyStatus {
+  Trial
+  Active
+  Suspended
+  Cancelled
+}
+
+enum SubscriptionStatus {
+  Trialing
+  Active
+  PastDue
+  Cancelled
+  Expired
+}
+
+enum MemberStatus {
+  Invited
+  Active
+  Disabled
+}
+
+enum ClientAssignmentStatus {
+  Invited
+  Active
+  Revoked
+}
+
+enum ProjectStatus {
+  Planned
+  Active
+  OnHold
+  Completed
+  Cancelled
+}
+
+enum Priority {
+  Low
+  Medium
+  High
+  Critical
+}
+
+enum TaskStatus {
+  ToDo
+  InProgress
+  Blocked
+  Completed
+  Reopened
+}
+
+enum RequirementStatus {
+  Draft
+  Approved
+  InProgress
+  Implemented
+  UnderVerification
+  Verified
+  Rejected
+  ChangeRequested
+}
+
+enum VerificationDecision {
+  Verified
+  Rejected
+  ChangeRequested
+}
+
+enum ContractStatus {
+  Draft
+  PendingApproval
+  Approved
+  Sent
+  Signed
+  Active
+  Expired
+  Terminated
+}
+
+enum ApprovalStatus {
+  Pending
+  Approved
+  Rejected
+  Cancelled
+}
+
+enum SignatureStatus {
+  Pending
+  Signed
+  Declined
+}
+
+enum CostRequestType {
+  AdditionalFeature
+  ScopeChange
+  AdditionalHours
+  ChangeRequest
+  AdditionalResources
+  Maintenance
+}
+
+enum CostRequestStatus {
+  Draft
+  Submitted
+  UnderReview
+  QuotationSent
+  ClientApproved
+  ClientRejected
+  InProgress
+  Completed
+  Cancelled
+}
+
+enum InitiatorSide {
+  Client
+  Company
+}
+
+enum TicketStatus {
+  Open
+  InProgress
+  /// Waiting for the client's answer.
+  WaitingOnClient
+  Resolved
+  Closed
+}
+
+enum TicketCategory {
+  Question
+  Bug
+  ChangeRequest
+  Access
+  Other
+}
+
+enum IntegrationProvider {
+  AzureDevOpsServer
+}
+
+enum SyncStatus {
+  Idle
+  Running
+  Success
+  Failed
+}
+
+enum LogLevel {
+  Info
+  Warning
+  Error
+}
+
+// ═════════════════════════════ Core platform ═════════════════════════════
+
+/// A tenant. The software company's own workspace is a Company with isPlatformOwner = true.
+model Company {
+  id              String        @id @default(cuid())
+  name            String
+  slug            String        @unique
+  isPlatformOwner Boolean       @default(false)
+  status          CompanyStatus @default(Trial)
+  defaultCurrency String        @default("USD")
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  subscriptions          Subscription[]
+  members                CompanyMember[]
+  roles                  Role[]
+  clients                Client[]
+  clientAssignments      ClientAssignment[]
+  projects               Project[]
+  tasks                  Task[]
+  requirements           Requirement[]
+  verifications          RequirementVerification[]
+  comments               Comment[]
+  attachments            Attachment[]
+  contractTypes          ContractType[]
+  contractTemplates      ContractTemplate[]
+  contracts              Contract[]
+  approvals              Approval[]
+  costRequests           CostRequest[]
+  notifications          Notification[]
+  auditLogs              AuditLog[]
+  supportTickets         SupportTicket[]
+  reportDefinitions      ReportDefinition[]
+  currencies             Currency[]
+  integrationConnections IntegrationConnection[]
+  syncConfigurations     SyncConfiguration[]
+  externalProjects       ExternalProject[]
+  externalWorkItems      ExternalWorkItem[]
+  syncRuns               SyncRun[]
+}
+
+model Subscription {
+  id        String             @id @default(cuid())
+  companyId String
+  plan      String
+  status    SubscriptionStatus @default(Trialing)
+  seats     Int                @default(5)
+  startsAt  DateTime           @default(now())
+  endsAt    DateTime?
+  createdAt DateTime           @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+}
+
+/// A person who can sign in. Employees and client users are both Users;
+/// what they can see is decided by CompanyMember / ClientAssignment.
+model User {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  /// Optional login name for username + password sign-in (stored lower-case).
+  username        String?   @unique
+  /// scrypt hash ("scrypt$N$r$p$salt$hash"); null = Google sign-in only.
+  passwordHash    String?
+  /// Consecutive failed password attempts; the account locks for a while after too many.
+  failedLogins    Int       @default(0)
+  lockedUntil     DateTime?
+  lastLoginAt     DateTime?
+  name            String?
+  image           String?
+  emailVerified   DateTime?
+  isPlatformAdmin Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  accounts          Account[]
+  sessions          Session[]
+  memberships       CompanyMember[]
+  clientAssignments ClientAssignment[]
+  notifications     Notification[]
+  verifications     RequirementVerification[]
+  comments          Comment[]
+  auditLogs         AuditLog[]
+  ticketsCreated    SupportTicket[]           @relation("TicketCreatedBy")
+  ticketComments    TicketComment[]           @relation("TicketCommentAuthor")
+}
+
+// ── Auth.js (Prisma adapter) tables ──
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+/// Sign-in session. The cookie holds a random token; only its SHA-256 is stored here.
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  /// Company the user is working in (one of their active memberships).
+  companyId    String?
+  /// Set for client-portal sessions: the client the user represents (ClientAssignment).
+  clientId     String?
+  expires      DateTime
+  createdAt    DateTime @default(now())
+  /// "password" | "google"
+  method       String   @default("password")
+  userAgent    String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+/// Role. companyId = null → system role template (Platform Admin, Company Owner…).
+model Role {
+  id          String   @id @default(cuid())
+  companyId   String?
+  key         String
+  name        String
+  description String?
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  company     Company?         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  permissions RolePermission[]
+  userRoles   UserRole[]
+
+  @@unique([companyId, key])
+}
+
+model Permission {
+  id          String  @id @default(cuid())
+  key         String  @unique // e.g. "projects.read", "contracts.approve"
+  description String?
+
+  roles RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+/// Employee membership of a user in a tenant company.
+model CompanyMember {
+  id        String       @id @default(cuid())
+  companyId String
+  userId    String
+  title     String?
+  status    MemberStatus @default(Invited)
+  joinedAt  DateTime     @default(now())
+
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roles           UserRole[]
+  projects        ProjectMember[]
+  taskAssignments TaskAssignment[]
+  assignedTickets SupportTicket[]
+
+  @@unique([companyId, userId])
+}
+
+/// Roles are granted per membership, so the same user can hold different roles in different tenants.
+model UserRole {
+  companyMemberId String
+  roleId          String
+
+  member CompanyMember @relation(fields: [companyMemberId], references: [id], onDelete: Cascade)
+  role   Role          @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([companyMemberId, roleId])
+}
+
+/// A client organisation of a tenant.
+model Client {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  contactName String?
+  email       String?
+  phone       String?
+  notes       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company     Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assignments ClientAssignment[]
+  projects    ProjectClient[]
+  tickets     SupportTicket[]
+  contracts   Contract[]
+
+  @@index([companyId])
+}
+
+/// Grants a (Google-authenticated) user access to one tenant's client portal.
+/// Many-to-many: one user may be a client of several tenants; each stays isolated.
+/// Signing in with Google does NOT create one of these — an invitation does.
+model ClientAssignment {
+  id           String                 @id @default(cuid())
+  companyId    String
+  clientId     String
+  userId       String?
+  invitedEmail String
+  status       ClientAssignmentStatus @default(Invited)
+  invitedAt    DateTime               @default(now())
+  acceptedAt   DateTime?
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client  Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([clientId, invitedEmail])
+  @@index([companyId])
+  @@index([userId])
+}
+
+/// Currencies a tenant works with. Contracts and cost requests store the ISO code.
+/// exchangeRate = units of this currency per 1 unit of the default currency (default = 1).
+model Currency {
+  id            String   @id @default(cuid())
+  companyId     String
+  /// ISO 4217 code, e.g. "USD" (upper-case, unique per tenant, fixed after creation).
+  code          String
+  name          String
+  symbol        String?
+  decimalPlaces Int      @default(2)
+  exchangeRate  Decimal  @default(1)
+  /// Exactly one per tenant; mirrored in Company.defaultCurrency.
+  isDefault     Boolean  @default(false)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+}
+
+// ═════════════════════════════ Projects & delivery ═════════════════════════════
+
+model Project {
+  id          String        @id @default(cuid())
+  companyId   String
+  code        String
+  name        String
+  description String?
+  status      ProjectStatus @default(Planned)
+  progress    Int           @default(0)
+  budget      Decimal?
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  company          Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  clients          ProjectClient[]
+  members          ProjectMember[]
+  tasks            Task[]
+  requirements     Requirement[]
+  contracts        Contract[]
+  costRequests     CostRequest[]
+  externalProjects ExternalProject[]
+  tickets          SupportTicket[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+}
+
+/// A project can be delivered for several clients (and a client has many projects).
+/// Deleting either side removes only the link.
+model ProjectClient {
+  projectId String
+  clientId  String
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  client  Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, clientId])
+  @@index([clientId])
+}
+
+model ProjectMember {
+  projectId       String
+  companyMemberId String
+  role            String @default("Member") // "ProjectManager" | "Member"
+
+  project Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  member  CompanyMember @relation(fields: [companyMemberId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, companyMemberId])
+}
+
+/// Work a team member must perform.
+model Task {
+  id          String     @id @default(cuid())
+  companyId   String
+  projectId   String
+  title       String
+  description String?
+  status      TaskStatus @default(ToDo)
+  priority    Priority   @default(Medium)
+  startDate   DateTime?
+  dueDate     DateTime?
+  completedAt DateTime?
+  createdById String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  company       Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project       Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignments   TaskAssignment[]
+  requirements  RequirementTask[]
+  externalItems ExternalWorkItem[]
+
+  @@index([companyId, status])
+  @@index([projectId])
+}
+
+model TaskAssignment {
+  taskId          String
+  companyMemberId String
+  assignedAt      DateTime @default(now())
+
+  task   Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  member CompanyMember @relation(fields: [companyMemberId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, companyMemberId])
+}
+
+/// An outcome / acceptance criterion requested by the client.
+/// A completed Task never implies a Verified Requirement.
+model Requirement {
+  id                 String            @id @default(cuid())
+  companyId          String
+  projectId          String
+  code               String
+  title              String
+  description        String?
+  acceptanceCriteria String?
+  status             RequirementStatus @default(Draft)
+  priority           Priority          @default(Medium)
+  createdByUserId    String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  company       Company                   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project       Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks         RequirementTask[]
+  verifications RequirementVerification[]
+  costRequests  CostRequest[]
+  externalItems ExternalWorkItem[]
+
+  @@unique([companyId, code])
+  @@index([projectId, status])
+}
+
+model RequirementTask {
+  requirementId String
+  taskId        String
+
+  requirement Requirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  task        Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@id([requirementId, taskId])
+}
+
+/// Immutable record of a client's verification decision.
+model RequirementVerification {
+  id            String               @id @default(cuid())
+  companyId     String
+  requirementId String
+  decision      VerificationDecision
+  comment       String?
+  evidenceUrl   String?
+  decidedById   String
+  decidedAt     DateTime             @default(now())
+
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  requirement Requirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  decidedBy   User        @relation(fields: [decidedById], references: [id])
+
+  @@index([requirementId])
+}
+
+/// Polymorphic comment (entityType: "Task" | "Requirement" | "CostRequest" | "Contract" …).
+model Comment {
+  id         String   @id @default(cuid())
+  companyId  String
+  entityType String
+  entityId   String
+  authorId   String
+  body       String
+  createdAt  DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  author  User    @relation(fields: [authorId], references: [id])
+
+  @@index([companyId, entityType, entityId])
+}
+
+/// Polymorphic attachment stored in S3-compatible storage (also covers CostAttachments).
+model Attachment {
+  id           String   @id @default(cuid())
+  companyId    String
+  entityType   String
+  entityId     String
+  fileName     String
+  storageKey   String
+  contentType  String?
+  sizeBytes    Int?
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, entityType, entityId])
+}
+
+// ═════════════════════════════ Contracts ═════════════════════════════
+
+model ContractType {
+  id        String @id @default(cuid())
+  companyId String
+  name      String
+
+  company   Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  templates ContractTemplate[]
+  contracts Contract[]
+
+  @@unique([companyId, name])
+}
+
+model ContractTemplate {
+  id             String   @id @default(cuid())
+  companyId      String
+  contractTypeId String?
+  name           String
+  body           String // template text with {{variables}}
+  variables      Json?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contractType ContractType? @relation(fields: [contractTypeId], references: [id], onDelete: SetNull)
+  contracts    Contract[]
+}
+
+model Contract {
+  id                  String         @id @default(cuid())
+  companyId           String
+  clientId            String?
+  projectId           String?
+  contractTypeId      String?
+  templateId          String?
+  number              String
+  title               String
+  status              ContractStatus @default(Draft)
+  value               Decimal?
+  currency            String         @default("USD")
+  startDate           DateTime?
+  endDate             DateTime?
+  renewalReminderDays Int?
+  signedAt            DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  company      Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client       Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  project      Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  contractType ContractType?     @relation(fields: [contractTypeId], references: [id], onDelete: SetNull)
+  template     ContractTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  versions     ContractVersion[]
+  signatures   Signature[]
+
+  @@unique([companyId, number])
+  @@index([companyId, status])
+  @@index([endDate])
+}
+
+model ContractVersion {
+  id          String   @id @default(cuid())
+  contractId  String
+  version     Int
+  body        String
+  fileKey     String? // generated Word/PDF in object storage
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@unique([contractId, version])
+}
+
+/// Polymorphic approval step (Contract, CostRequest, Requirement …).
+model Approval {
+  id            String         @id @default(cuid())
+  companyId     String
+  entityType    String
+  entityId      String
+  step          Int            @default(1)
+  status        ApprovalStatus @default(Pending)
+  requestedById String?
+  decidedById   String?
+  comment       String?
+  createdAt     DateTime       @default(now())
+  decidedAt     DateTime?
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, entityType, entityId])
+}
+
+/// Signature tracking. Legal validity depends on jurisdiction and method — do not assume.
+model Signature {
+  id          String          @id @default(cuid())
+  contractId  String
+  signerName  String
+  signerEmail String
+  status      SignatureStatus @default(Pending)
+  provider    String? // e.g. "manual", "docusign"
+  providerRef String?
+  signedAt    DateTime?
+
+  contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+}
+
+// ═════════════════════════════ Cost requests ═════════════════════════════
+
+model CostRequest {
+  id                   String            @id @default(cuid())
+  companyId            String
+  projectId            String
+  requirementId        String?
+  number               String
+  title                String
+  description          String?
+  type                 CostRequestType
+  businessReason       String?
+  priority             Priority          @default(Medium)
+  status               CostRequestStatus @default(Draft)
+  initiatedBy          InitiatorSide
+  createdById          String?
+  expectedDeliveryDate DateTime?
+  currency             String            @default("USD")
+  estimatedCost        Decimal?
+  approvedCost         Decimal?
+  estimatedHours       Decimal?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  company     Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project     Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requirement Requirement?         @relation(fields: [requirementId], references: [id], onDelete: SetNull)
+  items       CostRequestItem[]
+  estimates   CostEstimate[]
+  approvals   CostApproval[]
+  payments    CostPayment[]
+  history     CostRequestHistory[]
+
+  @@unique([companyId, number])
+  @@index([companyId, status])
+}
+
+model CostRequestItem {
+  id            String  @id @default(cuid())
+  costRequestId String
+  description   String
+  quantity      Decimal @default(1)
+  unitPrice     Decimal
+  total         Decimal
+
+  costRequest CostRequest @relation(fields: [costRequestId], references: [id], onDelete: Cascade)
+}
+
+/// A quotation version sent to the client.
+model CostEstimate {
+  id                    String    @id @default(cuid())
+  costRequestId         String
+  version               Int
+  estimatedCost         Decimal
+  estimatedHours        Decimal?
+  deliveryDate          DateTime?
+  notes                 String?
+  quotationAttachmentId String?
+  sentAt                DateTime?
+  createdById           String?
+  createdAt             DateTime  @default(now())
+
+  costRequest CostRequest    @relation(fields: [costRequestId], references: [id], onDelete: Cascade)
+  approvals   CostApproval[]
+
+  @@unique([costRequestId, version])
+}
+
+/// Client decision on a quotation. Paid work must not start before an approval
+/// unless the existing contract explicitly authorises it.
+model CostApproval {
+  id            String         @id @default(cuid())
+  costRequestId String
+  estimateId    String?
+  status        ApprovalStatus
+  comment       String?
+  decidedById   String?
+  decidedAt     DateTime       @default(now())
+
+  costRequest CostRequest   @relation(fields: [costRequestId], references: [id], onDelete: Cascade)
+  estimate    CostEstimate? @relation(fields: [estimateId], references: [id], onDelete: SetNull)
+}
+
+model CostPayment {
+  id            String   @id @default(cuid())
+  costRequestId String
+  amount        Decimal
+  paidAt        DateTime
+  reference     String?
+
+  costRequest CostRequest @relation(fields: [costRequestId], references: [id], onDelete: Cascade)
+}
+
+model CostRequestHistory {
+  id            String             @id @default(cuid())
+  costRequestId String
+  fromStatus    CostRequestStatus?
+  toStatus      CostRequestStatus
+  comment       String?
+  changedById   String?
+  changedAt     DateTime           @default(now())
+
+  costRequest CostRequest @relation(fields: [costRequestId], references: [id], onDelete: Cascade)
+
+  @@index([costRequestId])
+}
+
+// ═════════════════════════════ Platform operations ═════════════════════════════
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  companyId String?
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  companyId   String?
+  actorUserId String?
+  action      String // e.g. "requirement.verified"
+  entityType  String
+  entityId    String?
+  data        Json?
+  ip          String?
+  createdAt   DateTime @default(now())
+
+  company Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  actor   User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([entityType, entityId])
+}
+
+/// Support ticket. Raised by a client user (portal) or by staff on a client's behalf.
+model SupportTicket {
+  id          String         @id @default(cuid())
+  companyId   String
+  /// TCK-0001, per company.
+  number      String
+  subject     String
+  body        String
+  status      TicketStatus   @default(Open)
+  priority    Priority       @default(Medium)
+  category    TicketCategory @default(Question)
+  clientId    String?
+  projectId   String?
+  /// Staff member handling the ticket.
+  assigneeId  String?
+  createdById String?
+  /// "client" when raised in the portal, "staff" otherwise.
+  source      String         @default("staff")
+  resolvedAt  DateTime?
+  closedAt    DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  client    Client?         @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  project   Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  assignee  CompanyMember?  @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy User?           @relation("TicketCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  comments  TicketComment[]
+
+  @@unique([companyId, number])
+  @@index([companyId, status])
+  @@index([clientId])
+}
+
+/// Reply on a ticket. Internal notes are visible to staff only.
+model TicketComment {
+  id         String   @id @default(cuid())
+  ticketId   String
+  authorId   String
+  body       String
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User          @relation("TicketCommentAuthor", fields: [authorId], references: [id])
+
+  @@index([ticketId, createdAt])
+}
+
+/// A react-my-report (.report.json) definition owned by a tenant.
+model ReportDefinition {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  description String?
+  entitySet   String? // default OData entity set, e.g. "Projects"
+  definition  String // serialized .report.json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, name])
+}
+
+// ═════════════════════════════ Azure DevOps Server sync ═════════════════════════════
+
+/// Credentials are stored encrypted (encryptedSecret) and never sent to the browser.
+model IntegrationConnection {
+  id              String              @id @default(cuid())
+  companyId       String
+  provider        IntegrationProvider @default(AzureDevOpsServer)
+  name            String
+  baseUrl         String // e.g. https://tfs.customer.local/tfs
+  collection      String // e.g. DefaultCollection
+  serverVersion   String? // 2019 | 2020 | 2022 …
+  authType        String              @default("PAT")
+  encryptedSecret String?
+  isEnabled       Boolean             @default(true)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  syncConfigurations SyncConfiguration[]
+  externalProjects   ExternalProject[]
+  externalWorkItems  ExternalWorkItem[]
+}
+
+model SyncConfiguration {
+  id                      String     @id @default(cuid())
+  companyId               String
+  integrationConnectionId String
+  azureProject            String
+  localProjectId          String?
+  syncIntervalMinutes     Int        @default(15)
+  workItemTypes           Json? // e.g. ["User Story","Task","Bug"]
+  typeMapping             Json? // per-tenant mapping: { "User Story": "Requirement", "Task": "Task" }
+  lastSuccessfulSyncAt    DateTime?
+  syncStatus              SyncStatus @default(Idle)
+  lastError               String?
+  isEnabled               Boolean    @default(true)
+  createdAt               DateTime   @default(now())
+  updatedAt               DateTime   @updatedAt
+
+  company    Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  connection IntegrationConnection @relation(fields: [integrationConnectionId], references: [id], onDelete: Cascade)
+  runs       SyncRun[]
+
+  @@unique([integrationConnectionId, azureProject])
+}
+
+model ExternalProject {
+  id                      String  @id @default(cuid())
+  companyId               String
+  integrationConnectionId String
+  externalProjectId       String
+  name                    String
+  localProjectId          String?
+
+  company      Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  connection   IntegrationConnection @relation(fields: [integrationConnectionId], references: [id], onDelete: Cascade)
+  localProject Project?              @relation(fields: [localProjectId], references: [id], onDelete: SetNull)
+
+  @@unique([integrationConnectionId, externalProjectId])
+}
+
+/// Idempotency key: (integrationConnectionId, externalWorkItemId) — the worker upserts on it.
+model ExternalWorkItem {
+  id                      String    @id @default(cuid())
+  companyId               String
+  integrationConnectionId String
+  externalWorkItemId      Int
+  externalWorkItemType    String
+  externalProjectId       String
+  localTaskId             String?
+  localRequirementId      String?
+  externalUrl             String?
+  externalState           String?
+  externalRev             Int?
+  externalChangedAt       DateTime?
+  lastSyncedAt            DateTime  @default(now())
+
+  company          Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  connection       IntegrationConnection @relation(fields: [integrationConnectionId], references: [id], onDelete: Cascade)
+  localTask        Task?                 @relation(fields: [localTaskId], references: [id], onDelete: SetNull)
+  localRequirement Requirement?          @relation(fields: [localRequirementId], references: [id], onDelete: SetNull)
+
+  @@unique([integrationConnectionId, externalWorkItemId])
+  @@index([companyId])
+}
+
+model SyncRun {
+  id                  String     @id @default(cuid())
+  companyId           String
+  syncConfigurationId String
+  status              SyncStatus @default(Running)
+  startedAt           DateTime   @default(now())
+  finishedAt          DateTime?
+  checkpointFrom      DateTime?
+  checkpointTo        DateTime?
+  itemsFetched        Int        @default(0)
+  itemsCreated        Int        @default(0)
+  itemsUpdated        Int        @default(0)
+  itemsFailed         Int        @default(0)
+  error               String?
+
+  company       Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  configuration SyncConfiguration @relation(fields: [syncConfigurationId], references: [id], onDelete: Cascade)
+  logs          SyncLog[]
+
+  @@index([syncConfigurationId, startedAt])
+}
+
+model SyncLog {
+  id                 String   @id @default(cuid())
+  syncRunId          String
+  level              LogLevel @default(Info)
+  message            String // never log secrets
+  externalWorkItemId Int?
+  createdAt          DateTime @default(now())
+
+  run SyncRun @relation(fields: [syncRunId], references: [id], onDelete: Cascade)
+
+  @@index([syncRunId])
+}
